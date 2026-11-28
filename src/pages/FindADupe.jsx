@@ -30,6 +30,10 @@ function DupeCard({ dupe, i, onAdd, added, canAdd }) {
         </span>
       </div>
 
+      {dupe.estimated && (
+        <p className="mt-2 text-[0.68rem] italic text-ink2">Ingredient list is estimated, not read from the label.</p>
+      )}
+
       <p className="mt-3 text-[1.15rem]" style={{ fontFamily: 'var(--font-display)', fontWeight: 600 }}>
         {p.price_inr != null ? `₹${p.price_inr.toLocaleString('en-IN')}` : <span className="text-ink2 text-[0.85rem] font-normal italic">price not on record</span>}
         {dupe.savings > 0 && (
@@ -47,6 +51,11 @@ function DupeCard({ dupe, i, onAdd, added, canAdd }) {
         </div>
       )}
 
+      {dupe.similarActives?.length > 0 && (
+        <p className="mt-2 text-[0.68rem] text-ink2">
+          Similar role: {dupe.similarActives.slice(0, 3).map((ing) => ing.common_name || ing.inci_name).join(', ')} (a different ingredient doing the same job)
+        </p>
+      )}
       {dupe.missingActives?.length > 0 && (
         <p className="mt-2 text-[0.68rem] text-ink2">
           Missing: {dupe.missingActives.slice(0, 3).map((ing) => ing.common_name || ing.inci_name).join(', ')}

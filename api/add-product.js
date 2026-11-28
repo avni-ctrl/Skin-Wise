@@ -28,7 +28,7 @@ export default async function handler(req, res) {
   const db = serviceClient()
   if (!db || !process.env.ANTHROPIC_API_KEY) return res.status(503).json({ status: 'unavailable' })
 
-  const key = queryKey(query)
+  const key = (lenient ? 'dupe:' : '') + queryKey(query)
   let logId = null
   const finish = async (status, productId = null, reason = null) => {
     if (logId != null) await db.from('web_lookup_log').update({ status, product_id: productId, reason }).eq('id', logId)
