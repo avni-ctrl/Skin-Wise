@@ -9,7 +9,7 @@
 import { serviceClient, readBody } from '../server/lib/db.js'
 import { saveIngredientList } from '../server/lib/saveIngredients.js'
 import { findNewProduct } from '../server/lib/webLookup.js'
-import { CATEGORIES, cleanQuery, queryKey, validateFoundProduct, findBrand, findSameProduct, nameMatchesQuery, searchWords } from '../server/lib/newProduct.js'
+import { CATEGORIES, cleanPrice, cleanQuery, queryKey, validateFoundProduct, findBrand, findSameProduct, nameMatchesQuery, searchWords } from '../server/lib/newProduct.js'
 
 const MISS_COOLDOWN_MS = 6 * 60 * 60 * 1000
 const RUNNING_MS = 90 * 1000
@@ -19,7 +19,10 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ status: 'error', message: 'POST only' })
 
-  const query = cleanQuery(readBody(req).query)
+  const body = readBody(req)
+  const query = cleanQuery(body.query)
+  const lenient = body.mode === 'dupe' // name came from a web suggestion, not typed by the customer
+  const priceHint = cleanPrice(body.priceHint)
   if (!query) return res.status(400).json({ status: 'error', message: 'type a product name' })
 
   const db = serviceClient()
@@ -79,7 +82,8 @@ export default async function handler(req, res) {
     } finally {
       clearTimeout(timer)
     }
-    const v = validateFoundProduct(query, found)
+    const v = validateFoundProduct(query, found, { lenient })
+    if (v.ok && !v.price && priceHint) v.price = priceHint
     if (!v.ok) {
       await finish('not_found', null, v.reason)
       return res.json({ status: 'not_found', reason: /not-skincare|hair|supplement|tool/i.test(v.reason) ? 'not-skincare' : v.reason.startsWith('different-product') ? 'mismatch' : 'no-list' })

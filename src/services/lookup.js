@@ -44,9 +44,9 @@ export async function getExplanation(productId, profile) {
 
 // The product is not in our catalog: search the web, add it to the database, return its id.
 // Can take up to ~a minute the first time; the second person who searches it gets it instantly.
-export async function addProductFromWeb(query) {
+export async function addProductFromWeb(query, extra = {}) {
   for (let attempt = 0; attempt < 8; attempt++) {
-    const data = await post('/api/add-product', { query })
+    const data = await post('/api/add-product', { query, ...extra })
     if (data.status !== 'in_progress') return data
     await sleep(6000)
   }

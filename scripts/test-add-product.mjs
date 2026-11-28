@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanQuery, validateFoundProduct, findBrand, findSameProduct, nameMatchesQuery, cleanCandidates, cleanPrice, searchWords, CATEGORIES } from '../server/lib/newProduct.js'
+import { cleanQuery, validateFoundProduct, findBrand, findSameProduct, nameMatchesQuery, candidateMatchesQuery, cleanCandidates, cleanPrice, searchWords, CATEGORIES } from '../server/lib/newProduct.js'
 import { findNewProduct } from '../server/lib/webLookup.js'
 import handler from '../api/add-product.js'
 
@@ -102,4 +102,13 @@ test('prices and candidate lists are cleaned before use', () => {
   )
   assert.deepEqual(list, [{ brand: 'Aqualogica', name: 'Glow+ Dewy Sunscreen', price_inr: 349 }])
   assert.deepEqual(searchWords('52 Sundaze Collagen Glow SPF 50+ Sunscreen').slice(0, 2), ['sunscreen', 'collagen'])
+})
+
+test('dupe candidates tolerate reworded names but not a different brand', () => {
+  assert.equal(candidateMatchesQuery('Minimalist SPF 50 PA++++ Sunscreen with Multi-Vitamins', 'Minimalist', 'Multi-Vitamin SPF 50'), true)
+  assert.equal(candidateMatchesQuery('Minimalist SPF 50 PA++++ Sunscreen with Multi-Vitamins', 'Pilgrim', 'Multi-Vitamin SPF 50'), false)
+  assert.equal(candidateMatchesQuery('Pilgrim Niacinamide Sunscreen', 'Pilgrim', 'Hair Oil'), false)
+  const f = { found: true, brand: 'Minimalist', product_name: 'Multi-Vitamin SPF 50', category: 'Sunscreen', source_url: 'https://beminimalist.co/p', ingredients_raw: 'Water, Glycerin, Niacinamide, Zinc Oxide, Panthenol, Tocopherol' }
+  assert.equal(validateFoundProduct('Minimalist SPF 50 PA++++ Sunscreen with Multi-Vitamins', f).ok, false)
+  assert.equal(validateFoundProduct('Minimalist SPF 50 PA++++ Sunscreen with Multi-Vitamins', f, { lenient: true }).ok, true)
 })
