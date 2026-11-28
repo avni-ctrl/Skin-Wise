@@ -1,79 +1,93 @@
-// findDupes — matches on shared ingredients from products/product_ingredients,
-// weighting actives heavily, and returns ranked cheaper-first alternatives.
-// Real Supabase rows only.
+// findDupes — ranks other products in our database by how closely they copy the searched product's formula.
+// Candidates: products sharing its ingredients PLUS products of the same type (so a sunscreen with different
+// UV filters is still considered). Real Supabase rows only; the match % comes from dupeMatch.js.
 import { supabase } from '../lib/supabase'
 import { getProduct, getProductIngredients } from './catalog'
 import { matchPercent } from './dupeMatch'
 
+const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n))
+
 export async function findDupes(productId, limit = 20) {
-  const [target, targetIngredients] = await Promise.all([
-    getProduct(productId),
-    getProductIngredients(productId),
-  ])
+  const [target, targetIngredients] = await Promise.all([getProduct(productId), getProductIngredients(productId)])
 
   const targetIds = targetIngredients.map((i) => i.id)
-  const activeIds = new Set(targetIngredients.filter((i) => i.is_active).map((i) => i.id))
   if (!targetIds.length) return { target, targetIngredients, dupes: [] }
+  const activeIds = new Set(targetIngredients.filter((i) => i.is_active).map((i) => i.id))
 
-  // Match on the FULL ingredient list (actives weighted 3×) so a product
-  // sharing one hero active but nothing else can't score as a near-perfect dupe.
+  // 1) products sharing ingredients (actives weighted 3x) …
   const { data: rows, error } = await supabase
     .from('product_ingredients')
     .select('product_id, ingredient_id')
     .in('ingredient_id', targetIds)
     .neq('product_id', productId)
+    .limit(5000)
   if (error) throw error
-
   const overlap = new Map()
-  for (const r of rows ?? []) {
-    const entry = overlap.get(r.product_id) ?? { shared: new Set(), weight: 0 }
-    if (!entry.shared.has(r.ingredient_id)) {
-      entry.shared.add(r.ingredient_id)
-      entry.weight += activeIds.has(r.ingredient_id) ? 3 : 1
-    }
-    overlap.set(r.product_id, entry)
+  for (const r of rows ?? []) overlap.set(r.product_id, (overlap.get(r.product_id) ?? 0) + (activeIds.has(r.ingredient_id) ? 3 : 1))
+  const pool = new Set([...overlap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 90).map(([id]) => id))
+
+  // 2) … plus products of the same type, so different-but-equivalent actives are not missed.
+  if (target.category) {
+    const { data: sameType } = await supabase.from('products').select('id').eq('category', target.category).neq('id', productId).limit(160)
+    for (const p of sameType ?? []) pool.add(p.id)
   }
+  if (!pool.size) return { target, targetIngredients, dupes: [] }
 
-  const candidateIds = [...overlap.entries()]
-    .sort((a, b) => b[1].weight - a[1].weight)
-    .slice(0, 90)
-    .map(([id]) => id)
-  if (!candidateIds.length) return { target, targetIngredients, dupes: [] }
+  const ids = [...pool]
+  const [products, ingredientRows] = await Promise.all([
+    Promise.all(
+      chunk(ids, 80).map((c) =>
+        supabase
+          .from('products')
+          .select('id, name, category, price_inr, ingredients_status, ingredient_quality_score, hype_score, brand:brands(name)')
+          .in('id', c)
+          .then((r) => {
+            if (r.error) throw r.error
+            return r.data ?? []
+          })
+      )
+    ).then((parts) => parts.flat()),
+    Promise.all(
+      chunk(ids, 15).map((c) =>
+        supabase
+          .from('product_ingredients')
+          .select('product_id, ingredient:ingredients(id, inci_name)')
+          .in('product_id', c)
+          .limit(2000)
+          .then((r) => {
+            if (r.error) throw r.error
+            return r.data ?? []
+          })
+      )
+    ).then((parts) => parts.flat()),
+  ])
 
-  const { data: candidates, error: e2 } = await supabase
-    .from('products')
-    .select('id, name, category, price_inr, ingredient_quality_score, hype_score, brand:brands(name)')
-    .in('id', candidateIds)
-  if (e2) throw e2
+  const byProduct = new Map()
+  for (const r of ingredientRows) if (r.ingredient) (byProduct.get(r.product_id) ?? byProduct.set(r.product_id, []).get(r.product_id)).push(r.ingredient)
+  const targetById = new Map(targetIngredients.map((i) => [i.id, i]))
 
-  const ingredientById = new Map(targetIngredients.map((i) => [i.id, i]))
-
-  const dupes = (candidates ?? [])
+  const dupes = products
+    .filter((p) => (byProduct.get(p.id) ?? []).length >= 3)
     .map((p) => {
-      const entry = overlap.get(p.id)
-      const sharedIngredients = [...entry.shared].map((id) => ingredientById.get(id)).filter(Boolean)
+      const theirs = byProduct.get(p.id)
       const sameCategory = Boolean(p.category && target.category && p.category === target.category)
-      const { percent: compatibility, missingActives } = matchPercent(targetIngredients, entry.shared, { sameCategory })
+      const { percent, similarActives, missingActives } = matchPercent(targetIngredients, theirs, { sameCategory })
+      const shared = theirs.map((i) => targetById.get(i.id)).filter(Boolean)
       return {
         sameCategory,
         product: p,
-        compatibility,
+        compatibility: percent,
+        similarActives,
         missingActives,
-        sharedIngredients,
-        sharedActives: sharedIngredients.filter((i) => i.is_active),
+        sharedIngredients: shared,
+        sharedActives: shared.filter((i) => i.is_active),
+        estimated: p.ingredients_status === 'estimated',
         cheaper: p.price_inr != null && target.price_inr != null ? p.price_inr < target.price_inr : null,
         savings: p.price_inr != null && target.price_inr != null ? target.price_inr - p.price_inr : null,
       }
     })
-    .filter((d) => d.compatibility >= 20)
-    .sort((a, b) => {
-      // Same product type first, then closest formula, then cheapest known price.
-      if (a.sameCategory !== b.sameCategory) return a.sameCategory ? -1 : 1
-      if (b.compatibility !== a.compatibility) return b.compatibility - a.compatibility
-      const priceA = a.product.price_inr ?? Infinity
-      const priceB = b.product.price_inr ?? Infinity
-      return priceA - priceB
-    })
+    .filter((d) => d.sameCategory && d.compatibility >= 10)
+    .sort((a, b) => b.compatibility - a.compatibility || (a.product.price_inr ?? Infinity) - (b.product.price_inr ?? Infinity))
     .slice(0, limit)
 
   return { target, targetIngredients, dupes }
