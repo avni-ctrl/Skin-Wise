@@ -84,6 +84,9 @@ export default function FindADupe() {
       setTimeout(() => {
         setResult(res)
         setScanning(false)
+        // Library matches are thin → go and look on the web straight away, no extra click needed.
+        const strong = res.dupes.filter((d) => d.compatibility >= 60).length
+        if (strong < 3 && res.targetIngredients?.length) searchWebForDupes(res.target)
       }, 700)
     } catch (e) {
       console.error(e)
@@ -92,9 +95,9 @@ export default function FindADupe() {
   }
 
   // Look beyond our library: the web suggests similar products, each one is read and saved, then we re-rank.
-  async function searchWebForDupes() {
-    if (!result?.target) return
-    const target = result.target
+  async function searchWebForDupes(targetArg) {
+    const target = targetArg ?? result?.target
+    if (!target) return
     setWeb({ state: 'searching', done: 0, total: 0, message: 'Looking for similar products online…' })
     const fail = (message) => setWeb({ state: 'failed', done: 0, total: 0, message })
     const s = await suggestDupes(target.id)
@@ -209,6 +212,27 @@ export default function FindADupe() {
                 <p className="smallcaps text-[0.78rem] text-gold2">{result.dupes.length} echoes</p>
               </div>
 
+              {/* beyond the library */}
+              <div className="mx-auto mb-8 max-w-[560px] text-center">
+                {web.state === 'searching' ? (
+                  <p className="text-[0.85rem] italic text-ink2" style={{ fontFamily: 'var(--font-display)' }} role="status">
+                    {web.message}{web.total ? ` (${web.done}/${web.total})` : ''} This can take a minute or two.
+                  </p>
+                ) : (
+                  <>
+                    <button
+                      onClick={searchWebForDupes}
+                      className="rounded-full border border-gold2 px-6 py-2.5 text-[0.8rem] text-gold2 transition-colors hover:bg-gold2 hover:text-bg"
+                    >
+                      {web.state === 'done' ? 'Search the web again' : 'Search the web for more dupes'}
+                    </button>
+                    {web.message && (
+                      <p className="mt-3 text-[0.8rem] text-ink2" role="status">{web.message}</p>
+                    )}
+                  </>
+                )}
+              </div>
+
               {result.dupes.length === 0 ? (
                 <p className="py-10 text-center italic text-ink2" style={{ fontFamily: 'var(--font-display)' }}>
                   This one stands alone — no honest match in the library yet.
@@ -228,27 +252,7 @@ export default function FindADupe() {
                 </div>
               )}
 
-              {/* beyond the library */}
-              <div className="mx-auto mt-10 max-w-[560px] text-center">
-                {web.state === 'searching' ? (
-                  <p className="text-[0.85rem] italic text-ink2" style={{ fontFamily: 'var(--font-display)' }} role="status">
-                    {web.message}{web.total ? ` (${web.done}/${web.total})` : ''} This can take a minute or two.
-                  </p>
-                ) : (
-                  <>
-                    <button
-                      onClick={searchWebForDupes}
-                      className="rounded-full border border-gold2 px-6 py-2.5 text-[0.8rem] text-gold2 transition-colors hover:bg-gold2 hover:text-bg"
-                    >
-                      {web.state === 'done' ? 'Search the web again' : 'Not enough? Search the web for more dupes'}
-                    </button>
-                    {web.message && (
-                      <p className="mt-3 text-[0.8rem] text-ink2" role="status">{web.message}</p>
-                    )}
-                  </>
-                )}
-                <p className="mt-3 text-[0.68rem] text-ink2">Prices are as listed online when a product was added, so check before you buy. Matches are scored from real ingredient lists.</p>
-              </div>
+              <p className="mx-auto mb-10 mt-2 max-w-[560px] text-center text-[0.68rem] text-ink2">Prices are as listed online when a product was added, so check before you buy. Matches are scored from real ingredient lists.</p>
 
               {/* soft prompt AFTER results — never a gate */}
               {!session && result.dupes.length > 0 && (
