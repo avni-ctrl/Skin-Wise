@@ -47,6 +47,13 @@ function DupeCard({ dupe, i, onAdd, added, canAdd }) {
         </div>
       )}
 
+      {dupe.missingActives?.length > 0 && (
+        <p className="mt-2 text-[0.68rem] text-ink2">
+          Missing: {dupe.missingActives.slice(0, 3).map((ing) => ing.common_name || ing.inci_name).join(', ')}
+          {dupe.missingActives.length > 3 ? ` +${dupe.missingActives.length - 3} more` : ''}
+        </p>
+      )}
+
       <div className="mt-auto pt-4">
         {canAdd ? (
           <button
@@ -114,14 +121,18 @@ export default function FindADupe() {
     const worker = async () => {
       while (queue.length && !stopped) {
         const c = queue.shift()
-        const r = await addProductFromWeb(`${c.brand} ${c.name}`)
+        const r = await addProductFromWeb(`${c.brand} ${c.name}`, { mode: 'dupe', priceHint: c.price_inr ?? undefined })
         if (r.status === 'busy') stopped = true
-        if (r.status === 'ready' && r.added) added++
+        if (r.status === 'ready' && r.added) {
+          added++
+          // show each new match as soon as it lands
+          findDupes(target.id).then(setResult).catch(() => {})
+        }
         done++
         step('Reading the labels of similar products…')
       }
     }
-    await Promise.all([worker(), worker(), worker()])
+    await Promise.all([worker(), worker(), worker(), worker()])
 
     try {
       const res = await findDupes(target.id)
@@ -209,7 +220,7 @@ export default function FindADupe() {
                   animate={{ scaleX: 1 }}
                   transition={{ duration: 0.9, ease: ease.silk }}
                 />
-                <p className="smallcaps text-[0.78rem] text-gold2">{result.dupes.length} echoes</p>
+                <p className="smallcaps text-[0.78rem] text-gold2">{result.dupes.length} {result.dupes.length === 1 ? 'echo' : 'echoes'}</p>
               </div>
 
               {/* beyond the library */}

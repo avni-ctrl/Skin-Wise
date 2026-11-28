@@ -46,9 +46,22 @@ export function searchWords(query, n = 3) {
 
 export const queryKey = (q) => normalizeKey(q)
 
+// Looser check for dupe candidates, whose names came from a web search (word order and wording often differ).
+// The saved record always carries the page's own name, so it is truthful either way; we only need the same brand
+// and a reasonable overlap in the product words.
+export function candidateMatchesQuery(query, brand, name) {
+  const q = new Set(tokens(query))
+  const brandTokens = tokens(brand)
+  if (!brandTokens.length || brandTokens.filter((t) => q.has(t)).length / brandTokens.length < 0.5) return false
+  const rest = tokens(name).filter((t) => !brandTokens.includes(t))
+  const queryRest = [...q].filter((t) => !brandTokens.includes(t))
+  if (!rest.length || !queryRest.length) return false
+  return queryRest.filter((t) => rest.includes(t)).length / queryRest.length >= 0.4
+}
+
 // Keep only a result we trust enough to write into the database.
 // → { ok:true, brand, name, category, sourceUrl, raw } | { ok:false, reason }
-export function validateFoundProduct(query, f) {
+export function validateFoundProduct(query, f, { lenient = false } = {}) {
   if (!f || f.found !== true) return { ok: false, reason: String(f?.reason ?? 'not-found').slice(0, 160) }
   const brand = String(f.brand ?? '').replace(/\s+/g, ' ').trim()
   let name = String(f.product_name ?? '').replace(/\s+/g, ' ').trim()
@@ -65,7 +78,8 @@ export function validateFoundProduct(query, f) {
   if (!isHttpsUrl(f.source_url)) return { ok: false, reason: 'bad-source' }
 
   // What we add must be what the customer typed, not a different product the search drifted to.
-  if (!nameMatchesQuery(query, brand, name)) return { ok: false, reason: `different-product: model found "${brand} ${name}"`.slice(0, 160) }
+  const ok = lenient ? candidateMatchesQuery(query, brand, name) : nameMatchesQuery(query, brand, name)
+  if (!ok) return { ok: false, reason: `different-product: model found "${brand} ${name}"`.slice(0, 160) }
 
   return { ok: true, brand, name, category, sourceUrl: f.source_url, raw, price: cleanPrice(f.price_inr) }
 }
@@ -99,7 +113,7 @@ export function cleanCandidates(list, target) {
     if (seen.has(key) || key === self) continue
     seen.add(key)
     out.push({ brand, name, price_inr: cleanPrice(c?.price_inr) })
-    if (out.length >= 6) break
+    if (out.length >= 15) break
   }
   return out
 }

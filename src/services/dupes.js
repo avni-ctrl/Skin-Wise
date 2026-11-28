@@ -3,8 +3,9 @@
 // Real Supabase rows only.
 import { supabase } from '../lib/supabase'
 import { getProduct, getProductIngredients } from './catalog'
+import { matchPercent } from './dupeMatch'
 
-export async function findDupes(productId, limit = 6) {
+export async function findDupes(productId, limit = 20) {
   const [target, targetIngredients] = await Promise.all([
     getProduct(productId),
     getProductIngredients(productId),
@@ -35,7 +36,7 @@ export async function findDupes(productId, limit = 6) {
 
   const candidateIds = [...overlap.entries()]
     .sort((a, b) => b[1].weight - a[1].weight)
-    .slice(0, 48)
+    .slice(0, 90)
     .map(([id]) => id)
   if (!candidateIds.length) return { target, targetIngredients, dupes: [] }
 
@@ -45,7 +46,6 @@ export async function findDupes(productId, limit = 6) {
     .in('id', candidateIds)
   if (e2) throw e2
 
-  const maxWeight = targetIngredients.reduce((sum, i) => sum + (i.is_active ? 3 : 1), 0)
   const ingredientById = new Map(targetIngredients.map((i) => [i.id, i]))
 
   const dupes = (candidates ?? [])
@@ -53,24 +53,23 @@ export async function findDupes(productId, limit = 6) {
       const entry = overlap.get(p.id)
       const sharedIngredients = [...entry.shared].map((id) => ingredientById.get(id)).filter(Boolean)
       const sameCategory = Boolean(p.category && target.category && p.category === target.category)
-      let compatibility = Math.round((entry.weight / Math.max(maxWeight, 1)) * 100)
-      if (sameCategory) compatibility = Math.min(100, compatibility + 8)
-      else compatibility = Math.round(compatibility * 0.75)
+      const { percent: compatibility, missingActives } = matchPercent(targetIngredients, entry.shared, { sameCategory })
       return {
         sameCategory,
         product: p,
-        compatibility: Math.min(compatibility, 98),
+        compatibility,
+        missingActives,
         sharedIngredients,
         sharedActives: sharedIngredients.filter((i) => i.is_active),
         cheaper: p.price_inr != null && target.price_inr != null ? p.price_inr < target.price_inr : null,
         savings: p.price_inr != null && target.price_inr != null ? target.price_inr - p.price_inr : null,
       }
     })
-    .filter((d) => d.compatibility >= 25)
+    .filter((d) => d.compatibility >= 20)
     .sort((a, b) => {
-      // Same room first, then ingredient match, then cheapest known price.
+      // Same product type first, then closest formula, then cheapest known price.
       if (a.sameCategory !== b.sameCategory) return a.sameCategory ? -1 : 1
-      if (Math.abs(b.compatibility - a.compatibility) > 10) return b.compatibility - a.compatibility
+      if (b.compatibility !== a.compatibility) return b.compatibility - a.compatibility
       const priceA = a.product.price_inr ?? Infinity
       const priceB = b.product.price_inr ?? Infinity
       return priceA - priceB
