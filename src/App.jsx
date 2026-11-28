@@ -9,6 +9,7 @@ import Home from './pages/Home'
 import FormulaLab from './pages/FormulaLab'
 import SkinGarden from './pages/SkinGarden'
 import ProductMuseum from './pages/ProductMuseum'
+import BestPicks from './pages/BestPicks'
 import FindADupe from './pages/FindADupe'
 import About from './pages/About'
 import Quiz from './pages/Quiz'
@@ -36,6 +37,7 @@ export default function App() {
             <Route path="/formula-lab" element={<PageFade><FormulaLab /></PageFade>} />
             <Route path="/skin-garden" element={<PageFade><SkinGarden /></PageFade>} />
             <Route path="/product-museum" element={<PageFade><ProductMuseum /></PageFade>} />
+            <Route path="/best" element={<PageFade><BestPicks /></PageFade>} />
             <Route path="/find-a-dupe" element={<PageFade><FindADupe /></PageFade>} />
             <Route path="/about" element={<PageFade><About /></PageFade>} />
             <Route path="/build" element={<PageFade><Quiz /></PageFade>} />

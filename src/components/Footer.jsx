@@ -4,6 +4,7 @@ const LINKS = [
   { to: '/formula-lab', label: 'Formula Analysis' },
   { to: '/skin-garden', label: 'Skin Ritual' },
   { to: '/product-museum', label: 'Skin Shelf' },
+  { to: '/best', label: 'Best Picks' },
   { to: '/find-a-dupe', label: 'Dupe Finder' },
   { to: '/about', label: 'About' },
 ]
