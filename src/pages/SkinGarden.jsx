@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, Reorder } from 'framer-motion'
 import FeatureHero from '../components/FeatureHero'
 import ProductSearch from '../components/ProductSearch'
+import RoutineAdvice from '../components/RoutineAdvice'
 import Footer from '../components/Footer'
 import { backdropBus } from '../components/backdropBus'
 import { checkRoutineConflicts } from '../services/conflicts'
@@ -123,8 +124,9 @@ export default function SkinGarden() {
     }
   }
 
-  async function add(product) {
-    const item = await addRoutineItem(session.user.id, product.id, mode, current.length + 1)
+  async function add(product, time = mode) {
+    const count = items.filter((it) => it.time_of_day === time).length
+    const item = await addRoutineItem(session.user.id, product.id, time, count + 1)
     setItems((v) => [...v, item])
     setAdding(false)
   }
@@ -304,6 +306,8 @@ export default function SkinGarden() {
                 </motion.p>
               )}
             </AnimatePresence>
+
+            <RoutineAdvice items={items} profile={profile} onAdd={add} />
 
             <PhotoCheckin userId={session.user.id} />
           </>

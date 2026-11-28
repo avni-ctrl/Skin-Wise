@@ -5,6 +5,7 @@ import FeatureHero from '../components/FeatureHero'
 import ProductSearch from '../components/ProductSearch'
 import ScoreRing from '../components/ScoreRing'
 import Accordion from '../components/Accordion'
+import WhereToBuy from '../components/WhereToBuy'
 import Footer from '../components/Footer'
 import { backdropBus } from '../components/backdropBus'
 import { getProductVerdict } from '../services/verdict'
@@ -219,6 +220,7 @@ export default function FormulaLab() {
                       {verdict.product.price_inr != null && ` · ₹${verdict.product.price_inr.toLocaleString('en-IN')}`}
                       {verdict.product.category && ` · ${verdict.product.category}`}
                     </p>
+                    <WhereToBuy product={verdict.product} className="mt-4 justify-center md:justify-start" />
                     <div className="mt-4 flex flex-wrap justify-center gap-2 md:justify-start">
                       <span className="rounded-full border border-line px-3 py-1 text-[0.7rem] text-ink2">Safety for you · {verdict.subScores.safety}</span>
                       <span className="rounded-full border border-line px-3 py-1 text-[0.7rem] text-ink2">Goal fit · {verdict.subScores.goal}</span>

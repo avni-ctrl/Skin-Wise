@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import FeatureHero from '../components/FeatureHero'
 import EchoBackdrop from '../components/EchoBackdrop'
 import ProductSearch from '../components/ProductSearch'
+import WhereToBuy from '../components/WhereToBuy'
 import Footer from '../components/Footer'
 import { findDupes } from '../services/dupes'
 import { suggestDupes, addProductFromWeb } from '../services/lookup'
@@ -62,6 +63,8 @@ function DupeCard({ dupe, i, onAdd, added, canAdd }) {
           {dupe.missingActives.length > 3 ? ` +${dupe.missingActives.length - 3} more` : ''}
         </p>
       )}
+
+      <WhereToBuy product={p} className="mt-3" />
 
       <div className="mt-auto pt-4">
         {canAdd ? (
