@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react'
 import { buildAdvice } from '../services/routineAdvice'
 import WhereToBuy from './WhereToBuy'
+import DidntSuit from './DidntSuit'
 
 // "What your routine needs" — advice from the user's quiz profile + saved routine.
-export default function RoutineAdvice({ items, profile, onAdd }) {
+export default function RoutineAdvice({ items, profile, onAdd, userId, exclude = [], onDisliked }) {
   const [advice, setAdvice] = useState(null)
   const [error, setError] = useState(false)
-  const key = items.map((i) => `${i.id}:${i.time_of_day}`).join(',')
+  const key = items.map((i) => `${i.id}:${i.time_of_day}`).join(',') + '|' + exclude.join(',')
 
   useEffect(() => {
     let live = true
     setAdvice(null)
     setError(false)
-    buildAdvice({ items, profile }).then((a) => live && setAdvice(a)).catch((e) => { console.error(e); live && setError(true) })
+    buildAdvice({ items, profile, exclude }).then((a) => live && setAdvice(a)).catch((e) => { console.error(e); live && setError(true) })
     return () => { live = false }
   }, [key, profile])
 
@@ -68,6 +69,7 @@ export default function RoutineAdvice({ items, profile, onAdd }) {
                       <button onClick={() => onAdd(r.product, gap.time)} className="mt-3 rounded-full bg-accent px-4 py-1.5 text-[0.75rem] text-on-accent">
                         Add to {gap.time}
                       </button>
+                      {userId && <DidntSuit userId={userId} productId={r.product.id} onDone={onDisliked} />}
                     </div>
                   ))}
                 </div>

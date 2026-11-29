@@ -21,11 +21,11 @@ export async function saveProfile(userId, profile) {
 // Quiz completion = the site's primary signup.
 // If email confirmation is enabled there is no session yet; stash the profile
 // locally and flush it on first SIGNED_IN.
-export async function signUpWithProfile({ email, password, profile, treatments = [], routineProductIds = [] }) {
+export async function signUpWithProfile({ email, password, profile, treatments = [], routineProductIds = [], badProductIds = [], goodProductIds = [] }) {
   const { data, error } = await supabase.auth.signUp({ email, password })
   if (error) throw error
 
-  const payload = { profile, treatments, routineProductIds }
+  const payload = { profile, treatments, routineProductIds, badProductIds, goodProductIds }
   if (data.session) {
     await writeProfilePayload(data.session.user.id, payload)
     return { session: data.session, needsConfirmation: false }
@@ -34,8 +34,17 @@ export async function signUpWithProfile({ email, password, profile, treatments =
   return { session: null, needsConfirmation: true }
 }
 
-export async function writeProfilePayload(userId, { profile, treatments, routineProductIds }) {
+export async function writeProfilePayload(userId, { profile, treatments, routineProductIds, badProductIds = [], goodProductIds = [] }) {
   await saveProfile(userId, { ...profile, email: profile.email ?? undefined })
+
+  // Quiz answers about past products → feedback rows (bad wins if listed in both).
+  const fb = [
+    ...goodProductIds.filter((id) => !badProductIds.includes(id)).map((id) => ({ product_id: id, verdict: 'good' })),
+    ...badProductIds.map((id) => ({ product_id: id, verdict: 'bad' })),
+  ]
+  if (fb.length) {
+    await supabase.from('product_feedback').upsert(fb.map((f) => ({ ...f, user_id: userId, reason: 'quiz' })), { onConflict: 'user_id,product_id' })
+  }
 
   if (treatments?.length) {
     await supabase.from('user_treatments').insert(
@@ -64,6 +73,43 @@ export async function flushPendingProfile(userId) {
     console.error('Failed to flush pending profile', e)
     return false
   }
+}
+
+// Re-taking the quiz while signed in: update answers + past-product feedback only.
+export async function updateProfileFromQuiz(userId, { profile, treatments = [], badProductIds = [], goodProductIds = [] }) {
+  const { email, ...rest } = profile
+  await writeProfilePayload(userId, { profile: rest, treatments: [], routineProductIds: [], badProductIds, goodProductIds })
+  if (treatments.length) {
+    const { data: existing } = await supabase.from('user_treatments').select('treatment_name').eq('user_id', userId)
+    const have = new Set((existing ?? []).map((t) => t.treatment_name.toLowerCase()))
+    const fresh = treatments.filter((t) => !have.has(t.toLowerCase()))
+    if (fresh.length) await supabase.from('user_treatments').insert(fresh.map((t) => ({ user_id: userId, treatment_name: t, prescribed_by: 'dermatologist' })))
+  }
+}
+
+// ---------- product feedback ("didn't suit me") ----------
+
+export const FEEDBACK_REASONS = ['breakout', 'irritation', 'too greasy', 'too drying', 'white cast', 'no results', 'other']
+
+export async function getFeedback(userId) {
+  const { data, error } = await supabase
+    .from('product_feedback')
+    .select('product_id, verdict, reason, created_at, product:products(id, name, brand:brands(name))')
+    .eq('user_id', userId)
+  if (error) throw error
+  return data ?? []
+}
+
+export async function setFeedback(userId, productId, verdict, reason = null) {
+  const { error } = await supabase
+    .from('product_feedback')
+    .upsert({ user_id: userId, product_id: productId, verdict, reason }, { onConflict: 'user_id,product_id' })
+  if (error) throw error
+}
+
+export async function clearFeedback(userId, productId) {
+  const { error } = await supabase.from('product_feedback').delete().eq('user_id', userId).eq('product_id', productId)
+  if (error) throw error
 }
 
 // ---------- routine (Skin Garden) ----------

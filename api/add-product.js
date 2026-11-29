@@ -9,6 +9,7 @@
 import { serviceClient, readBody } from '../server/lib/db.js'
 import { saveIngredientList } from '../server/lib/saveIngredients.js'
 import { findNewProduct } from '../server/lib/webLookup.js'
+import { detectFormat } from '../src/services/formats.js'
 import { CATEGORIES, cleanPrice, cleanQuery, queryKey, validateFoundProduct, findBrand, findSameProduct, nameMatchesQuery, searchWords } from '../server/lib/newProduct.js'
 
 const MISS_COOLDOWN_MS = 6 * 60 * 60 * 1000
@@ -125,6 +126,7 @@ export default async function handler(req, res) {
         brand_id: brand.id,
         name: v.name,
         category: v.category,
+        format: detectFormat(v.name),
         ingredients_status: 'missing',
         ...(v.price ? { price_inr: v.price, price_checked_at: new Date().toISOString() } : {}),
       })
