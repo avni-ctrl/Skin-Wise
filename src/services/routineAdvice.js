@@ -20,7 +20,7 @@ const NEEDS = {
 
 const lc = (s) => String(s ?? '').toLowerCase()
 
-export async function buildAdvice({ items, profile }) {
+export async function buildAdvice({ items, profile, exclude = [] }) {
   const advice = { fit: [], gaps: [], suggestions: [], tips: [] }
   if (!profile) return advice
 
@@ -61,7 +61,7 @@ export async function buildAdvice({ items, profile }) {
   // 4. Concrete product suggestions for each gap (no clashes with what they already use).
   for (const g of gaps.slice(0, 5)) {
     const p = { ...profile, skin_concerns: g.concern ? [g.concern] : profile.skin_concerns ?? [] }
-    const ranked = await rankProducts({ filters: { category: g.category }, profile: p, limit: 15 })
+    const ranked = await rankProducts({ filters: { category: g.category }, profile: p, limit: 15, exclude })
     const timeItems = items.filter((i) => i.time_of_day === g.time)
     const picks = []
     for (const r of ranked) {

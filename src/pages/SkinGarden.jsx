@@ -4,10 +4,11 @@ import { AnimatePresence, motion, Reorder } from 'framer-motion'
 import FeatureHero from '../components/FeatureHero'
 import ProductSearch from '../components/ProductSearch'
 import RoutineAdvice from '../components/RoutineAdvice'
+import PersonalRoutine from '../components/PersonalRoutine'
 import Footer from '../components/Footer'
 import { backdropBus } from '../components/backdropBus'
 import { checkRoutineConflicts } from '../services/conflicts'
-import { addRoutineItem, getRoutine, removeRoutineItem, reorderRoutine, listCheckins, uploadCheckin } from '../services/userData'
+import { addRoutineItem, getRoutine, removeRoutineItem, reorderRoutine, listCheckins, uploadCheckin, getFeedback } from '../services/userData'
 import { useAuth } from '../context/AuthContext'
 import { ease } from '../lib/easing'
 
@@ -99,8 +100,13 @@ export default function SkinGarden() {
     backdropBus.set({ gardenMode: mode })
   }, [mode])
 
+  const [disliked, setDisliked] = useState([])
+  const loadFeedback = () => session?.user && getFeedback(session.user.id).then((f) => setDisliked(f.filter((x) => x.verdict === 'bad').map((x) => x.product_id))).catch(console.error)
+
   useEffect(() => {
     if (session?.user) getRoutine(session.user.id).then(setItems).catch(console.error)
+    loadFeedback()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session])
 
   const current = items.filter((it) => it.time_of_day === mode)
@@ -307,7 +313,9 @@ export default function SkinGarden() {
               )}
             </AnimatePresence>
 
-            <RoutineAdvice items={items} profile={profile} onAdd={add} />
+            <PersonalRoutine userId={session.user.id} profile={profile} items={items} onAdd={add} />
+
+            <RoutineAdvice items={items} profile={profile} onAdd={add} userId={session.user.id} exclude={disliked} onDisliked={loadFeedback} />
 
             <PhotoCheckin userId={session.user.id} />
           </>

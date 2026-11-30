@@ -2,9 +2,10 @@
 // ingredient list against the user's profile (same engine as Formula Lab) and sorts.
 import { supabase } from '../lib/supabase'
 import { scoreFormula } from './scoring'
+import { formatFit } from './formats'
 
 const USABLE = ['auto', 'verified', 'estimated']
-const FIELDS = 'id, name, category, price_inr, ingredients_status, brand:brands(id, name)'
+const FIELDS = 'id, name, category, format, price_inr, ingredients_status, brand:brands(id, name)'
 
 export { SKIN_TYPES, CONCERNS, CATEGORY_WORDS, KEY_INGREDIENTS, parseIntent } from './searchIntent'
 
@@ -37,9 +38,11 @@ async function loadIngredients(ids) {
 }
 
 // filters: { category, words[], brand, maxPrice, keyIngredient }  profile: effective profile used for scoring
-export async function rankProducts({ filters = {}, profile = null, limit = 60 }) {
+// exclude: product ids the user said didn't suit them — never shown.
+export async function rankProducts({ filters = {}, profile = null, limit = 60, exclude = [] }) {
   const pool = await loadPool()
-  let list = pool
+  const skip = new Set(exclude)
+  let list = skip.size ? pool.filter((p) => !skip.has(p.id)) : pool
   if (filters.category) list = list.filter((p) => p.category === filters.category)
   if (filters.brand) list = list.filter((p) => p.brand?.name === filters.brand)
   if (filters.maxPrice) list = list.filter((p) => p.price_inr == null || p.price_inr <= filters.maxPrice)
@@ -60,9 +63,13 @@ export async function rankProducts({ filters = {}, profile = null, limit = 60 })
       if (!ingredients.some((i) => String(i.inci_name).toLowerCase().includes(k))) continue
     }
     const s = scoreFormula({ ingredients, profile })
-    rows.push({ product: p, ...s, ingredientCount: ingredients.length })
+    // Texture must suit the skin type (e.g. no cleansing balm as an oily-skin face wash).
+    const ff = profile ? formatFit({ category: p.category, product: p, skinType: profile.skin_type, texturePref: profile.texture_pref }) : { fit: 'meh', points: 0 }
+    // If the shopper typed what they want ("cleansing balm"), show it — just rank it lower.
+    if (ff.fit === 'no' && !filters.words?.length) continue
+    rows.push({ product: p, ...s, format: ff.format, formatFit: ff.fit, rankScore: s.score + Math.max(ff.points, -30), ingredientCount: ingredients.length })
   }
   const rank = { SAFE: 0, CAUTION: 1, AVOID: 2 }
-  rows.sort((a, b) => rank[a.label] - rank[b.label] || b.score - a.score)
+  rows.sort((a, b) => rank[a.label] - rank[b.label] || b.rankScore - a.rankScore)
   return rows.slice(0, limit)
 }

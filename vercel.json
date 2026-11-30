@@ -27,6 +27,9 @@
     },
     "api/suggest-dupes.js": {
       "maxDuration": 60
+    },
+    "api/recommend.js": {
+      "maxDuration": 60
     }
   }
 }
